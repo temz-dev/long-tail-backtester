@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Long Tail Backtester — Test a strategy on Solana's long tail</title>
+<meta name="description" content="Pick a Solana token — majors, trending, or the long tail — and backtest a trading strategy on real CoinGecko price history, with the token's onchain DEX pools alongside. Backtests are not predictions.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="brand-mark">▚</span>
+      <div>
+        <h1>Long Tail Backtester</h1>
+        <p class="tagline">Test a strategy on Solana's long tail — real CoinGecko history, real onchain pools.</p>
+      </div>
+    </div>
+    <span class="badge">Long Tail · CoinGecko × Superteam</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel controls" aria-label="Backtest controls">
+    <div class="control-group">
+      <label>Solana token</label>
+      <div class="token-search">
+        <input id="token-search" type="text" placeholder="Search a CoinGecko id — e.g. bonk, jupiter, dogwifhat…" aria-label="Search a CoinGecko token id">
+        <button id="token-search-btn" class="ghost-btn">Load token</button>
+        <span id="token-search-note" class="token-note"></span>
+      </div>
+      <div class="token-tabs" role="tablist" aria-label="Token lists">
+        <button class="token-tab active" data-list="longtail" role="tab">Long Tail</button>
+        <button class="token-tab" data-list="trending" role="tab">Trending</button>
+        <button class="token-tab" data-list="fallen" role="tab">Fallen stars</button>
+        <button class="token-tab" data-list="majors" role="tab">Majors</button>
+      </div>
+      <div class="btn-row token-list" id="token-list" aria-label="Tokens"></div>
+      <p id="token-list-note" class="token-note">Loading Solana tokens from CoinGecko…</p>
+    </div>
+    <div class="control-group">
+      <label>Strategy</label>
+      <div class="btn-row" id="strategy-row" role="group" aria-label="Strategy">
+        <button data-strategy="trend" class="pick active">Trend · EMA 9/21</button>
+        <button data-strategy="meanReversion" class="pick">Mean reversion · RSI 14</button>
+        <button data-strategy="breakout" class="pick">Breakout · Donchian 20/10</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Period</label>
+      <div class="btn-row" id="period-row" role="group" aria-label="Period">
+        <button data-period="6M" class="pick">6M</button>
+        <button data-period="1Y" class="pick">1Y</button>
+        <button data-period="2Y" class="pick active">2Y</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Slippage <span class="label-hint">— long-tail tokens cost more to trade; turn it up to see the real cost</span></label>
+      <div class="btn-row" id="slippage-row" role="group" aria-label="Slippage per side">
+        <button data-slippage="0" class="pick active">0%</button>
+        <button data-slippage="0.001" class="pick">0.1%</button>
+        <button data-slippage="0.005" class="pick">0.5%</button>
+        <button data-slippage="0.01" class="pick">1%</button>
+      </div>
+    </div>
+    <div class="control-row">
+      <button id="run-btn" class="run-btn">▶ Run backtest</button>
+      <button id="data-toggle" class="ghost-btn" title="Switch between the bundled dataset and a live CoinGecko fetch">Data: Bundled (sample)</button>
+      <span id="data-status" class="data-status" role="status">Loading data…</span>
+    </div>
+    <div class="presets" aria-label="Verified presets">
+      <span class="presets-label">One click:</span>
+      <div class="btn-row" id="preset-row"></div>
+    </div>
+    <div class="apikey-row">
+      <label for="apikey">CoinGecko API key <span class="label-hint">(optional — Analyst key lifts the free rate limit; stored in this browser only, never sent anywhere else)</span></label>
+      <div class="token-search">
+        <input id="apikey" type="password" placeholder="Paste your CoinGecko Analyst key (optional)" autocomplete="off">
+        <button id="apikey-save" class="ghost-btn">Use key</button>
+        <button id="apikey-clear" class="ghost-btn">Clear</button>
+        <span id="apikey-note" class="token-note"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel results" id="results" aria-label="Backtest results">
+    <div class="results-head">
+      <h2 id="result-title">BONK · Trend — EMA 9/21</h2>
+      <p id="verdict" class="verdict"></p>
+    </div>
+    <div class="chart-wrap">
+      <div id="chart" class="chart"></div>
+      <div class="legend">
+        <span><i class="swatch strat"></i> Strategy</span>
+        <span><i class="swatch bh"></i> Buy &amp; hold</span>
+      </div>
+      <p id="chart-source" class="chart-source"></p>
+    </div>
+    <div class="stats" id="stats"></div>
+
+    <h3 class="section-title">Trades</h3>
+    <div class="table-wrap">
+      <table id="trades-table">
+        <thead>
+          <tr><th>Date</th><th>Side</th><th>Price</th><th>Units</th><th>P&amp;L</th></tr>
+        </thead>
+        <tbody id="trades-body"></tbody>
+      </table>
+      <p id="trades-note" class="table-note"></p>
+    </div>
+  </section>
+
+  <section class="panel onchain" id="onchain" aria-label="Solana onchain pools">
+    <h2>Onchain — Solana DEX pools</h2>
+    <p id="onchain-note" class="onchain-note">Loading pools…</p>
+    <div class="table-wrap">
+      <table id="pools-table">
+        <thead>
+          <tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>FDV</th></tr>
+        </thead>
+        <tbody id="pools-body"></tbody>
+      </table>
+    </div>
+    <p class="onchain-note">Onchain data by GeckoTerminal. A pool's liquidity is the honest version of "can I actually trade this?" — thin pools mean the slippage above is real.</p>
+    <h3 class="section-title">Trending Solana pools</h3>
+    <div class="btn-row" id="trending-pools"></div>
+  </section>
+
+  <section class="panel how" aria-label="How it works">
+    <h2>How it works</h2>
+    <div class="how-grid" id="how-grid"></div>
+    <div class="rules">
+      <h3>The rules — same for every run</h3>
+      <ul>
+        <li><strong>$10,000</strong> starting equity, long-only spot. No leverage, no shorting.</li>
+        <li><strong>0.1% fee</strong> on every buy and every sell — and on buy-and-hold's entry and exit too. Slippage (above) is added on both sides as well.</li>
+        <li>Signals are computed on the <strong>daily close</strong> and executed at that close. No peeking at tomorrow.</li>
+        <li><strong>30-bar warmup.</strong> Every strategy and the benchmark start at the close of bar 30, so the comparison is fair.</li>
+        <li>Win rate counts completed round trips where the sell price was above the buy price.</li>
+        <li><strong>Daily bars are derived from CoinGecko daily closes</strong> (the free API returns closes, not OHLC): open = previous close, high/low = the higher/lower of the two closes. The shape of the backtest is unchanged; only the intraday range is approximated.</li>
+        <li><strong>No survivorship bias.</strong> The long tail and fallen-stars lists include tokens that have since crashed or died — CoinGecko keeps them, so the backtest shows what the strategy would really have done.</li>
+      </ul>
+    </div>
+    <p class="disclaimer">Backtests are not predictions. A strategy that won over the last year can lose over the next. Nothing here is financial advice — this tool exists so you can see, honestly, what a simple rule would have done on real history.</p>
+  </section>
+
+  <footer class="footer">
+    <p>Long Tail Backtester · Built for the Long Tail hackathon (CoinGecko × Superteam, Trading track) · Data by CoinGecko API · Onchain data by GeckoTerminal · Engine: deterministic, no server, no tracking. New in Dec 2026: CoinGecko-powered Solana token backtesting, onchain pools, and slippage — built on Backtest Studio (Arbiter Hacks V1).</p>
+  </footer>
+</main>
+
+<script src="engine.js"></script>
+<script src="coingecko.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
